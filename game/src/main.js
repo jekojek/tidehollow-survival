@@ -88,7 +88,12 @@ function updateHud() {
     const btn = document.getElementById(`craft-${id}`);
     const ok = canCraft(state, id);
     btn.disabled = !ok;
-    btn.title = ok ? RECIPES[id].desc : `Kurang: ${missingFor(state, id).join(', ')}`;
+    // The full recipe stays visible: cost in Indonesian names, then what
+    // is missing — planning needs the whole price, not just the effect.
+    const costText = Object.entries(RECIPES[id].cost)
+      .map(([item, n]) => `${n} ${ITEM_NAMES[item] ?? item}`).join(' + ');
+    btn.title = `${RECIPES[id].desc} — Biaya: ${costText}`
+      + (ok ? '' : ` — Kurang: ${missingFor(state, id).join(', ')}`);
   }
   document.getElementById('eat-btn').disabled = p.inv.berry <= 0 || p.hunger >= 100;
   const sh = w.shelter;
@@ -116,7 +121,9 @@ function loop(t) {
     if (state.screen === 'over') setScreen('over');
   }
   updateCamera();
-  render(state, ctx, cam, t / 1000);
+  // In screenshot mode the render time is frozen: the same seed stages the
+  // same frame every run (flame, sway, rain all read this clock).
+  render(state, ctx, cam, shotName ? 1.0 : t / 1000);
   if (state.screen === 'play') updateHud();
   if (shotName && frames === 3) window.__shotReady = true;
 }
@@ -135,6 +142,19 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   if (e.code in KEYMAP) keys[KEYMAP[e.code]] = false;
+});
+// Losing focus must never leave Tama walking: clear every held key when
+// the window blurs or the tab hides. The loop's dt clamp already stops
+// any catch-up jump on return.
+function clearKeys() {
+  keys.up = false;
+  keys.down = false;
+  keys.left = false;
+  keys.right = false;
+}
+window.addEventListener('blur', clearKeys);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearKeys();
 });
 canvas.addEventListener('click', (e) => {
   ensureAudio();
@@ -166,6 +186,8 @@ document.getElementById('sleep-btn').addEventListener('click', () => {
     state.hint = msg;
     say(state, msg);
   }
+  // Sleeping can win the game (dawn of day 4): show the end screen at once.
+  if (state.screen === 'over') setScreen('over');
 });
 for (const id of Object.keys(RECIPES)) {
   document.getElementById(`craft-${id}`).addEventListener('click', () => {

@@ -33,10 +33,16 @@ export function darkness(time) {
   return 0;
 }
 
-// Clock text for the HUD: 06:00 at dawn, 12:00 at noon, 18:00 at dusk,
-// 00:00 deep in the night.
+// Clock text for the HUD. One continuous timeline, so the clock never
+// jumps: dawn 06:00-09:00, day 09:00-18:00, dusk 18:00-21:00, night
+// 21:00-06:00. Noon lands mid-day, 18:00 at dusk, midnight deep at night.
 export function clockText(time) {
-  const hours = 6 + (time / DAY_LENGTH) * 18;
+  const p = phaseAt(time);
+  let hours;
+  if (p.phase === 'dawn') hours = 6 + p.t * 3;
+  else if (p.phase === 'day') hours = 9 + p.t * 9;
+  else if (p.phase === 'dusk') hours = 18 + p.t * 3;
+  else hours = 21 + p.t * 9;
   const h = Math.floor(hours) % 24;
   const m = Math.floor((hours - Math.floor(hours)) * 60);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;

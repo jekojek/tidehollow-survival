@@ -4,9 +4,10 @@
 // left mouse click, and the click's target is whatever it lands nearest.
 
 import {
-  PLAYER_SPEED, PLAYER_RADIUS, ACTION_RANGE, CLICK_SNAP, SWING_RANGE,
+  PLAYER_SPEED, PLAYER_RADIUS, ACTION_RANGE, CLICK_SNAP,
   SWING_COOLDOWN, PLAYER_DAMAGE, TREE_HITS, TREE_WOOD, ROCK_HITS,
   ROCK_STONE, BERRY_YIELD, FIBER_YIELD, WOLF_FIBER_DROP, BERRY_FOOD,
+  CAMPFIRE_FUEL_MAX, CAMPFIRE_FUEL_PER_WOOD,
   clamp, dist,
 } from './config.js';
 import { isWalkable, addParticles } from './world.js';
@@ -69,7 +70,9 @@ function nearest(list, wx, wy, maxD) {
 }
 
 // One left click in the world. Returns a short message for the HUD hint,
-// or null when nothing was in reach.
+// or null when nothing was in reach. One reach governs every action: the
+// target must be within ACTION_RANGE of the player, and the click must land
+// within CLICK_SNAP of the target — no gathering across the island.
 export function clickAction(state, wx, wy, sfx) {
   const p = state.player;
   const w = state.world;
@@ -77,74 +80,84 @@ export function clickAction(state, wx, wy, sfx) {
   if (dist(wx, wy, p.x, p.y) > ACTION_RANGE + CLICK_SNAP) return 'Terlalu jauh — dekati dulu';
   p.facing = wx >= p.x ? 1 : -1;
 
+  // Feeding the fire: a click on the campfire itself spends 1 wood for fuel.
+  // Like every action, it needs the player standing within ACTION_RANGE.
+  const f = w.campfire;
+  if (f && dist(wx, wy, f.x, f.y) <= 45 && dist(f.x, f.y, p.x, p.y) <= ACTION_RANGE) {
+    if (f.lit && f.fuel >= CAMPFIRE_FUEL_MAX) return 'Api sudah penuh';
+    if (p.inv.wood <= 0) return 'Butuh kayu untuk api unggun';
+    p.swingCd = SWING_COOLDOWN;
+    p.inv.wood -= 1;
+    f.fuel = Math.min(CAMPFIRE_FUEL_MAX, (f.fuel || 0) + CAMPFIRE_FUEL_PER_WOOD);
+    f.lit = true;
+    sfx('build');
+    return `Api menyala (+${CAMPFIRE_FUEL_PER_WOOD} dtk)`;
+  }
+
   // A wolf near the click is fought first: danger answers before chores.
-  const wolf = nearest(w.wolves.filter((v) => v.hp > 0), wx, wy, CLICK_SNAP);
-  if (wolf && dist(wolf.x, wolf.y, p.x, p.y) <= SWING_RANGE + 30) {
+  const wolf = nearest(w.wolves, wx, wy, CLICK_SNAP);
+  if (wolf && dist(wolf.x, wolf.y, p.x, p.y) <= ACTION_RANGE) {
     p.swingT = 0.25;
     p.swingCd = SWING_COOLDOWN;
     wolf.hp -= PLAYER_DAMAGE;
     wolf.flash = 0.2;
     wolf.x += (wolf.x - p.x) / Math.max(1, dist(wolf.x, wolf.y, p.x, p.y)) * 26;
     wolf.y += (wolf.y - p.y) / Math.max(1, dist(wolf.x, wolf.y, p.x, p.y)) * 26;
-    addParticles(w, wolf.x, wolf.y, '#ffd34d', 8, 120);
+    addParticles(w, state.vrng, wolf.x, wolf.y, '#ffd34d', 8, 120);
     sfx('hit');
     if (wolf.hp <= 0) {
+      wolf.alive = false;
       p.inv.fiber += WOLF_FIBER_DROP;
       state.stats.kills += 1;
-      addParticles(w, wolf.x, wolf.y, '#9aa3ad', 14, 140);
+      addParticles(w, state.vrng, wolf.x, wolf.y, '#9aa3ad', 14, 140);
       return `Serigala dikalahkan! +${WOLF_FIBER_DROP} serat`;
     }
     return 'Serang serigala!';
   }
 
-  const tree = nearest(w.trees, wx, wy, CLICK_SNAP);
-  if (tree) {
+  // Whatever resource the click lands nearest — tree, rock or bush — is
+  // the one that gets hit. No type wins over the thing actually clicked.
+  const target = closestResource(state, wx, wy);
+  if (target && dist(target.e.x, target.e.y, p.x, p.y) <= ACTION_RANGE) {
+    const e = target.e;
     p.swingT = 0.25;
     p.swingCd = SWING_COOLDOWN;
-    tree.hp -= 1;
-    addParticles(w, tree.x, tree.y - 20, '#7ec850', 7, 110);
-    sfx('chop');
-    if (tree.hp <= 0) {
-      tree.alive = false;
-      p.inv.wood += TREE_WOOD;
-      state.stats.gathered += TREE_WOOD;
-      return `+${TREE_WOOD} kayu`;
+    if (target.kind === 'tree') {
+      e.hp -= 1;
+      addParticles(w, state.vrng, e.x, e.y - 20, '#7ec850', 7, 110);
+      sfx('chop');
+      if (e.hp <= 0) {
+        e.alive = false;
+        p.inv.wood += TREE_WOOD;
+        state.stats.gathered += TREE_WOOD;
+        return `+${TREE_WOOD} kayu`;
+      }
+      return `Menebang… (${TREE_HITS - e.hp}/${TREE_HITS})`;
     }
-    return `Menebang… (${TREE_HITS - tree.hp}/${TREE_HITS})`;
-  }
-
-  const rock = nearest(w.rocks, wx, wy, CLICK_SNAP);
-  if (rock) {
-    p.swingT = 0.25;
-    p.swingCd = SWING_COOLDOWN;
-    rock.hp -= 1;
-    addParticles(w, rock.x, rock.y - 8, '#b8bec4', 7, 110);
-    sfx('chop');
-    if (rock.hp <= 0) {
-      rock.alive = false;
-      p.inv.stone += ROCK_STONE;
-      state.stats.gathered += ROCK_STONE;
-      return `+${ROCK_STONE} batu`;
+    if (target.kind === 'rock') {
+      e.hp -= 1;
+      addParticles(w, state.vrng, e.x, e.y - 8, '#b8bec4', 7, 110);
+      sfx('chop');
+      if (e.hp <= 0) {
+        e.alive = false;
+        p.inv.stone += ROCK_STONE;
+        state.stats.gathered += ROCK_STONE;
+        return `+${ROCK_STONE} batu`;
+      }
+      return `Menambang… (${ROCK_HITS - e.hp}/${ROCK_HITS})`;
     }
-    return `Menambang… (${ROCK_HITS - rock.hp}/${ROCK_HITS})`;
-  }
-
-  const bush = nearest(w.bushes, wx, wy, CLICK_SNAP);
-  if (bush) {
-    p.swingT = 0.25;
-    p.swingCd = SWING_COOLDOWN;
-    if (bush.kind === 'berry') {
-      bush.alive = false;
+    // Bush: one click picks it whole.
+    e.alive = false;
+    if (e.kind === 'berry') {
       p.inv.berry += BERRY_YIELD;
       state.stats.gathered += BERRY_YIELD;
-      addParticles(w, bush.x, bush.y - 10, '#e5484d', 8, 100);
+      addParticles(w, state.vrng, e.x, e.y - 10, '#e5484d', 8, 100);
       sfx('pickup');
       return `+${BERRY_YIELD} berry — makan dengan tombol Makan / E`;
     }
-    bush.alive = false;
     p.inv.fiber += FIBER_YIELD;
     state.stats.gathered += FIBER_YIELD;
-    addParticles(w, bush.x, bush.y - 10, '#d9c27a', 8, 100);
+    addParticles(w, state.vrng, e.x, e.y - 10, '#d9c27a', 8, 100);
     sfx('pickup');
     return `+${FIBER_YIELD} serat — 3 serat jadi 1 tali`;
   }
@@ -153,6 +166,29 @@ export function clickAction(state, wx, wy, sfx) {
   p.swingT = 0.2;
   p.swingCd = SWING_COOLDOWN;
   return 'Tidak ada yang bisa dilakukan di sini';
+}
+
+// The closest living resource of any kind near the click, or null.
+function closestResource(state, wx, wy) {
+  const w = state.world;
+  let best = null;
+  let bestD = CLICK_SNAP;
+  for (const e of w.trees) {
+    if (!e.alive) continue;
+    const d = dist(wx, wy, e.x, e.y);
+    if (d < bestD) { bestD = d; best = { kind: 'tree', e }; }
+  }
+  for (const e of w.rocks) {
+    if (!e.alive) continue;
+    const d = dist(wx, wy, e.x, e.y);
+    if (d < bestD) { bestD = d; best = { kind: 'rock', e }; }
+  }
+  for (const e of w.bushes) {
+    if (!e.alive) continue;
+    const d = dist(wx, wy, e.x, e.y);
+    if (d < bestD) { bestD = d; best = { kind: 'bush', e }; }
+  }
+  return best;
 }
 
 export function eatBerry(state, sfx) {

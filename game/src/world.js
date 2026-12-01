@@ -76,16 +76,12 @@ export function createWorld(seed) {
   scatter(trees, 30, (t) => t === T_FOREST || t === T_GRASS, 130);
   scatter(rocks, 11, (t) => t === T_GRASS || t === T_SAND, 130);
   // Berry bushes feed you; fiber tufts become rope, rope becomes shelter.
-  for (let i = 0; i < 8; i += 1) {
-    const b = [];
-    scatter(b, 1, (t) => t === T_GRASS || t === T_FOREST, 110);
-    if (b[0]) bushes.push({ ...b[0], kind: 'berry', amount: 3 });
-  }
-  for (let i = 0; i < 10; i += 1) {
-    const b = [];
-    scatter(b, 1, (t) => t === T_GRASS || t === T_SAND, 100);
-    if (b[0]) bushes.push({ ...b[0], kind: 'fiber', amount: 2 });
-  }
+  // Both kinds scatter into the SAME list, so the spacing rule in
+  // scatter() keeps bushes apart from each other, not just from themselves.
+  scatter(bushes, 8, (t) => t === T_GRASS || t === T_FOREST, 110);
+  const berryCount = bushes.length;
+  scatter(bushes, berryCount + 10, (t) => t === T_GRASS || t === T_SAND, 100);
+  bushes.forEach((b, i) => { b.kind = i < berryCount ? 'berry' : 'fiber'; });
 
   return {
     seed,
@@ -119,13 +115,14 @@ export function isWalkable(world, x, y) {
   return tileAt(world, x, y) !== T_WATER;
 }
 
-export function addParticles(world, x, y, color, n, speed) {
+export function addParticles(world, rng, x, y, color, n, speed) {
+  const rnd = rng ?? Math.random;
   for (let i = 0; i < n; i += 1) {
-    const a = Math.random() * Math.PI * 2;
-    const s = speed * (0.4 + Math.random() * 0.8);
+    const a = rnd() * Math.PI * 2;
+    const s = speed * (0.4 + rnd() * 0.8);
     world.particles.push({
       x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20,
-      life: 0.5 + Math.random() * 0.4, max: 0.9, color, size: 2 + Math.random() * 3,
+      life: 0.5 + rnd() * 0.4, max: 0.9, color, size: 2 + rnd() * 3,
     });
   }
 }

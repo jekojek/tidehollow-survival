@@ -2,7 +2,9 @@
 // One job: advance the clock, drain hunger, move the player and the
 // wolves, roll the weather, and decide won / lost. The live loop and the
 // screenshot autopilot both step through here, so a staged screenshot is
-// a real game played forward, never a posed picture.
+// the real game played forward from a fixed seed — the late-game scenes
+// (night, shelter, dusk) set up inventory and time first, and say so in
+// shots.js, instead of pretending to be uninterrupted normal play.
 
 import {
   DAY_LENGTH, DAY_END, DUSK_END, MAX_DAYS, HUNGER_DRAIN, STARVE_DPS, clamp,
@@ -26,6 +28,7 @@ export function newGame(seed) {
     toast: null,
     toastUntil: 0,
     rng: mulberry32(seed + 7),
+    vrng: mulberry32(seed + 99), // particles only, so a staged frame is reproducible
     elapsed: 0,
   };
 }
@@ -33,6 +36,26 @@ export function newGame(seed) {
 export function say(state, text) {
   state.toast = text;
   state.toastUntil = state.elapsed + 3.5;
+}
+
+// Dawn is the one transition both paths share: the clock rolling past
+// midnight AND waking up from sleep. One place, so sleeping can never
+// skip the rescue, the wolf retreat, or the weather roll.
+export function dawn(state, sfx) {
+  const w = state.world;
+  w.time = 0;
+  w.day += 1;
+  w.wolves = [];
+  w.wolvesSpawnedNight = 0;
+  rollWeather(state);
+  if (w.day > MAX_DAYS) {
+    state.over = 'won';
+    state.screen = 'over';
+    sfx('win');
+    return true;
+  }
+  say(state, `Hari ${w.day} — kapal penyelamat datang saat fajar Hari ${MAX_DAYS + 1}`);
+  return false;
 }
 
 function rollWeather(state) {
@@ -67,19 +90,8 @@ export function step(state, input, dt, sfx) {
   const prevTime = w.time;
   w.time += dt;
   if (w.time >= DAY_LENGTH) {
-    // Dawn breaks: a new day, the wolves retreat, the weather re-rolls.
     w.time -= DAY_LENGTH;
-    w.day += 1;
-    w.wolves = [];
-    w.wolvesSpawnedNight = 0;
-    rollWeather(state);
-    if (w.day > MAX_DAYS) {
-      state.over = 'won';
-      state.screen = 'over';
-      sfx('win');
-      return;
-    }
-    say(state, `Hari ${w.day} — kapal penyelamat datang saat fajar Hari ${MAX_DAYS + 1}`);
+    if (dawn(state, sfx)) return;
   }
   // Dusk falls: the night's wolves arrive.
   if (prevTime < DUSK_END && w.time >= DUSK_END && w.wolvesSpawnedNight < w.day) {
@@ -91,7 +103,18 @@ export function step(state, input, dt, sfx) {
   // Lightning.
   if (w.weather.storm && state.rng() < dt * 0.12) w.weather.flash = 0.5;
   if (w.weather.flash > 0) w.weather.flash -= dt;
-  if (w.campfire) w.campfire.flame += dt;
+  // The campfire burns down; an empty fire goes out and stops warding.
+  if (w.campfire) {
+    w.campfire.flame += dt;
+    if (w.campfire.lit) {
+      w.campfire.fuel -= dt;
+      if (w.campfire.fuel <= 0) {
+        w.campfire.fuel = 0;
+        w.campfire.lit = false;
+        say(state, 'Api padam! Klik api unggun dengan kayu untuk menyalakan lagi');
+      }
+    }
+  }
 
   // Hunger, then starvation.
   p.hunger = clamp(p.hunger - HUNGER_DRAIN * dt, 0, 100);

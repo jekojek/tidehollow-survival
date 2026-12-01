@@ -3,7 +3,7 @@
 // offscreen canvas; the night is a dark overlay with light cut out around
 // the player, the torch and the campfire.
 
-import { TILE, VIEW_W, VIEW_H, LIGHT_PLAYER, LIGHT_TORCH, LIGHT_CAMPFIRE, clamp } from './config.js';
+import { TILE, VIEW_W, VIEW_H, LIGHT_PLAYER, LIGHT_TORCH, LIGHT_CAMPFIRE, CAMPFIRE_FUEL_MAX, clamp } from './config.js';
 import { T_WATER, T_SAND, T_GRASS, T_FOREST, tileAt } from './world.js';
 import { skyTint, darkness, isNight } from './daynight.js';
 
@@ -121,34 +121,35 @@ function drawBush(c, x, y, kind) {
   }
 }
 
-function drawWolf(c, x, y, flash, state) {
+function drawWolf(c, x, y, flash, state, facing) {
+  const f = facing >= 0 ? 1 : -1; // the head, ears and eyes mirror with travel
   c.fillStyle = flash > 0 ? '#e8e8e8' : '#6e7680';
   c.beginPath();
   c.ellipse(x, y, 20, 11, 0, 0, Math.PI * 2);
   c.fill();
   c.beginPath();
-  c.moveTo(x + 14, y - 6);
-  c.lineTo(x + 24, y - 12);
-  c.lineTo(x + 26, y - 2);
+  c.moveTo(x + 14 * f, y - 6);
+  c.lineTo(x + 24 * f, y - 12);
+  c.lineTo(x + 26 * f, y - 2);
   c.closePath();
   c.fill();
   // Ears.
   c.beginPath();
-  c.moveTo(x + 12, y - 8);
-  c.lineTo(x + 16, y - 18);
-  c.lineTo(x + 20, y - 8);
+  c.moveTo(x + 12 * f, y - 8);
+  c.lineTo(x + 16 * f, y - 18);
+  c.lineTo(x + 20 * f, y - 8);
   c.closePath();
   c.fill();
   // Eyes: red dots the player can spot in the dark.
   c.fillStyle = '#ff3b30';
   c.beginPath();
-  c.arc(x + 18, y - 4, 2.2, 0, Math.PI * 2);
+  c.arc(x + 18 * f, y - 4, 2.2, 0, Math.PI * 2);
   c.fill();
   if (state === 'attack') {
     c.strokeStyle = 'rgba(255,59,48,0.8)';
     c.lineWidth = 2;
     c.beginPath();
-    c.arc(x + 18, y - 4, 6, 0, Math.PI * 2);
+    c.arc(x + 18 * f, y - 4, 6, 0, Math.PI * 2);
     c.stroke();
   }
 }
@@ -197,6 +198,20 @@ function drawPlayer(c, p, time) {
 }
 
 function drawCampfire(c, f, time) {
+  // Fuel bar above the fire: the player can see how long safety lasts.
+  const fuelPct = clamp((f.fuel ?? 0) / CAMPFIRE_FUEL_MAX, 0, 1);
+  c.fillStyle = 'rgba(0,0,0,0.6)';
+  c.fillRect(f.x - 22, f.y - 44, 44, 6);
+  c.fillStyle = fuelPct > 0.5 ? '#7ec850' : fuelPct > 0.2 ? '#ffb347' : '#e5484d';
+  c.fillRect(f.x - 21, f.y - 43, 42 * fuelPct, 4);
+  if (!f.lit) {
+    // Cold fire: a wisp of smoke, no flame.
+    c.fillStyle = 'rgba(160,160,170,0.5)';
+    c.beginPath();
+    c.arc(f.x - 4, f.y - 18 - Math.sin(time * 2) * 3, 5, 0, Math.PI * 2);
+    c.arc(f.x + 4, f.y - 26 - Math.sin(time * 2 + 1) * 3, 4, 0, Math.PI * 2);
+    c.fill();
+  }
   // Stone ring.
   c.fillStyle = '#8d949c';
   for (let i = 0; i < 7; i += 1) {
@@ -214,6 +229,7 @@ function drawCampfire(c, f, time) {
   c.moveTo(f.x + 12, f.y + 6);
   c.lineTo(f.x - 12, f.y - 4);
   c.stroke();
+  if (!f.lit) return;
   // Flame, flickering.
   const fl = 1 + Math.sin(time * 9 + f.flame) * 0.18 + Math.sin(time * 23) * 0.08;
   c.fillStyle = '#ff8c1a';
@@ -273,7 +289,7 @@ export function render(state, ctx, cam, time) {
   for (const b of w.bushes) if (b.alive) drawables.push({ y: b.y, f: (c) => drawBush(c, b.x, b.y, b.kind) });
   if (w.shelter) drawables.push({ y: w.shelter.y, f: (c) => drawShelter(c, w.shelter) });
   if (w.campfire) drawables.push({ y: w.campfire.y, f: (c) => drawCampfire(c, w.campfire, time) });
-  for (const v of w.wolves) if (v.hp > 0) drawables.push({ y: v.y, f: (c) => drawWolf(c, v.x, v.y, v.flash, v.state) });
+  for (const v of w.wolves) if (v.hp > 0) drawables.push({ y: v.y, f: (c) => drawWolf(c, v.x, v.y, v.flash, v.state, v.facing ?? 1) });
   drawables.push({ y: state.player.y, f: (c) => drawPlayer(c, state.player, time) });
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.f(ctx);

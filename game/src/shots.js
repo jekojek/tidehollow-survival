@@ -1,10 +1,15 @@
 // Tidehollow — screenshot scenes (?shot=day|night|build|dusk).
 // One job: play the real rules forward from a fresh world with a simple
-// autopilot, so each screenshot is what a short game really looks like
-// and the same seed always gives the same frame. No posing, no compositing.
+// autopilot, so each screenshot is what the game really looks like. The
+// day scene is uninterrupted normal play from a fresh inventory. The
+// night, build and dusk scenes are LATE-GAME states: they set up
+// inventory, time and weather first (a fresh game cannot reach them in a
+// few seconds), then craft, simulate and render through the real rules.
+// That setup is stated here, not hidden: the images are real renders of
+// real game states, not mockups, but they are staged, not one long game.
 
 import { step, newGame, say } from './sim.js';
-import { craft } from './crafting.js';
+import { craft, canCraft } from './crafting.js';
 import { clickAction } from './player.js';
 import { spawnWolves } from './wolves.js';
 import { dist } from './config.js';
@@ -127,6 +132,9 @@ export function stageShot(name, seed) {
     }
   }
   say(state, 'Klik pohon untuk menebang — 3 kayu + 2 batu jadi api unggun');
-  state.hint = 'Kayu 6, batu 3, berry 5 — cukup untuk api unggun + obor';
+  // The hint reports what was ACTUALLY gathered, not a fixed promise.
+  const inv = state.player.inv;
+  state.hint = `Kayu ${inv.wood}, batu ${inv.stone}, berry ${inv.berry} — `
+    + (canCraft(state, 'campfire') ? 'cukup untuk api unggun' : 'belum cukup untuk api unggun');
   return state;
 }

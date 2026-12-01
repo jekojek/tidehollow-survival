@@ -4,13 +4,25 @@
 // make.fun library, byte for byte what the gate rebuilds. Runs twice;
 // both runs must write the same bytes (they do: plain file copies).
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { buildDossier, DossierError } from './vendor/makefun-game.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// Never write into the source tree, and never let a previous run's files
+// linger: a stale screenshot or dossier in a reused output directory
+// would ship as if it were this run's.
+if (resolve(out) === resolve(here)) {
+  console.error('main.ts: refusing to write into the source directory');
+  process.exitCode = 1;
+} else {
+  rmSync(join(out, 'game'), { recursive: true, force: true });
+  rmSync(join(out, 'screenshots'), { recursive: true, force: true });
+  rmSync(join(out, 'dossier.json'), { force: true });
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });

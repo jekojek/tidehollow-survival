@@ -19,7 +19,6 @@ export const PLAYER_SPEED = 175;
 export const PLAYER_RADIUS = 14;
 export const ACTION_RANGE = 140; // how far from the player a click can act
 export const CLICK_SNAP = 90; // how close a click must land to its target
-export const SWING_RANGE = 78;
 export const SWING_COOLDOWN = 0.45;
 export const PLAYER_DAMAGE = 25;
 
@@ -34,11 +33,16 @@ export const LIGHT_PLAYER = 95;
 export const LIGHT_TORCH = 175;
 export const LIGHT_CAMPFIRE = 230;
 
-export const HUNGER_DRAIN = 0.5; // per second
+export const HUNGER_DRAIN = 0.7; // per second: doing nothing but eating the 2 starter berries no longer lasts the run
 export const STARVE_DPS = 1; // health lost per second at 0 hunger
 export const BERRY_FOOD = 25;
 export const SLEEP_HEAL = 30;
 export const SLEEP_HUNGER = 15;
+
+// A campfire burns fuel and goes out: safety has to be fed, not built once.
+export const CAMPFIRE_FUEL_START = 150; // seconds of flame when built
+export const CAMPFIRE_FUEL_MAX = 300; // seconds, the fullest the fire gets
+export const CAMPFIRE_FUEL_PER_WOOD = 60; // seconds per wood fed to the fire
 
 export const TREE_HITS = 3;
 export const TREE_WOOD = 3;
@@ -52,7 +56,7 @@ export const WOLF_FIBER_DROP = 2;
 // crafting, crafting answers the night: fire wards wolves off, a torch
 // widens your light, rope builds the shelter you sleep in.
 export const RECIPES = {
-  campfire: { name: 'Api Unggun', cost: { wood: 3, stone: 2 }, desc: 'Cahaya + usir serigala' },
+  campfire: { name: 'Api Unggun', cost: { wood: 3, stone: 2 }, desc: 'Cahaya + usir serigala (butuh kayu, klik api)' },
   torch: { name: 'Obor', cost: { wood: 1, fiber: 1 }, desc: 'Cahaya lebih jauh di malam hari' },
   rope: { name: 'Tali', cost: { fiber: 3 }, desc: 'Bahan shelter' },
   shelter: { name: 'Shelter', cost: { wood: 4, rope: 2 }, desc: 'Tidur: pulih +30 HP, lanjut hari' },

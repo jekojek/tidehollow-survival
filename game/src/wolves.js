@@ -8,16 +8,18 @@ import {
 } from './config.js';
 import { mulberry32, range } from './random.js';
 import { hurtPlayer } from './player.js';
+import { isWalkable } from './world.js';
 
 export function spawnWolves(state, count, rng) {
   const w = state.world;
   const p = state.player;
   for (let i = 0; i < count; i += 1) {
     const a = rng() * Math.PI * 2;
-    const r = range(rng, 300, 420);
+    // Close enough to see: the camera shows 480px sideways, 300 up/down.
+    const r = range(rng, 260, 360);
     const x = clamp(p.x + Math.cos(a) * r, 60, 1540);
     const y = clamp(p.y + Math.sin(a) * r, 60, 1140);
-    w.wolves.push({ x, y, hp: WOLF_HP, flash: 0, cooldown: 0, state: 'stalk', howled: false });
+    w.wolves.push({ x, y, hp: WOLF_HP, alive: true, facing: 1, flash: 0, cooldown: 0, state: 'stalk', howled: false });
   }
 }
 
@@ -34,6 +36,8 @@ export function updateWolves(state, dt, sfx) {
     if (wolf.hp <= 0) continue;
     if (wolf.flash > 0) wolf.flash -= dt;
     if (wolf.cooldown > 0) wolf.cooldown -= dt;
+    const ox = wolf.x;
+    const oy = wolf.y;
     const d = dist(wolf.x, wolf.y, p.x, p.y);
     const fd = fireDistance(state, wolf.x, wolf.y);
     const nearFire = fd < CAMPFIRE_WARD_RADIUS;
@@ -51,11 +55,10 @@ export function updateWolves(state, dt, sfx) {
       const ty = state.world.campfire.y + Math.sin(a + dt * 0.5) * (CAMPFIRE_WARD_RADIUS + 18);
       wolf.x += (tx - wolf.x) * dt * 0.8;
       wolf.y += (ty - wolf.y) * dt * 0.8;
-      continue;
-    }
-
-    if (d < WOLF_ATTACK_RANGE) {
+      if (tx !== wolf.x) wolf.facing = tx > wolf.x ? 1 : -1;
+    } else if (d < WOLF_ATTACK_RANGE) {
       wolf.state = 'attack';
+      wolf.facing = p.x >= wolf.x ? 1 : -1;
       if (wolf.cooldown <= 0) {
         wolf.cooldown = WOLF_ATTACK_COOLDOWN;
         hurtPlayer(state, WOLF_DAMAGE);
@@ -67,6 +70,7 @@ export function updateWolves(state, dt, sfx) {
       const dy = (p.y - wolf.y) / d;
       wolf.x += dx * WOLF_SPEED * dt;
       wolf.y += dy * WOLF_SPEED * dt;
+      wolf.facing = dx >= 0 ? 1 : -1;
     } else {
       wolf.state = 'stalk';
       // Drift slowly, circling the player at a distance.
@@ -75,9 +79,15 @@ export function updateWolves(state, dt, sfx) {
       const ty = p.y + Math.sin(a) * 230;
       wolf.x += (tx - wolf.x) * dt * 0.5;
       wolf.y += (ty - wolf.y) * dt * 0.5;
+      if (tx !== wolf.x) wolf.facing = tx > wolf.x ? 1 : -1;
     }
     wolf.x = clamp(wolf.x, 30, 1570);
     wolf.y = clamp(wolf.y, 30, 1170);
+    // Wolves cannot swim: a step that lands in water does not happen.
+    if (!isWalkable(state.world, wolf.x, wolf.y)) {
+      wolf.x = ox;
+      wolf.y = oy;
+    }
   }
   // The dead are cleared by the renderer skipping hp <= 0.
 }

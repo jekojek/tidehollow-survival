@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidehollow — Survival</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="960" height="600"></canvas>
+
+  <div id="hud" hidden>
+    <div id="topbar">
+      <div class="meters">
+        <div class="meter"><span class="meter-ico">❤️</span><div class="meter-bar"><div id="hp-fill" class="fill hp"></div></div><span id="hp-num" class="meter-num">100</span></div>
+        <div class="meter"><span class="meter-ico">🍗</span><div class="meter-bar"><div id="hunger-fill" class="fill hunger"></div></div><span id="hunger-num" class="meter-num">100</span></div>
+      </div>
+      <div class="clock">
+        <span id="clock-icon">☀️</span>
+        <span id="day-label">Hari 1/3</span>
+        <span id="clock-label">Pagi 06:00</span>
+        <span id="wolves-label" class="wolves"></span>
+      </div>
+      <div id="inventory">
+        <div class="slot" title="Kayu">🪵<span id="inv-wood">0</span></div>
+        <div class="slot" title="Batu">🪨<span id="inv-stone">0</span></div>
+        <div class="slot" title="Berry">🫐<span id="inv-berry">2</span></div>
+        <div class="slot" title="Serat">🌾<span id="inv-fiber">0</span></div>
+        <div class="slot" title="Tali">🪢<span id="inv-rope">0</span></div>
+        <div class="slot" title="Obor">🔥<span id="inv-torch">0</span></div>
+      </div>
+    </div>
+    <div id="toast" hidden></div>
+    <div id="hint">WASD bergerak — klik pohon, batu, atau semak untuk mengumpulkan</div>
+    <div id="actions">
+      <button id="craft-campfire" title="3 kayu + 2 batu">🔥 Api Unggun</button>
+      <button id="craft-torch" title="1 kayu + 1 serat">🕯️ Obor</button>
+      <button id="craft-rope" title="3 serat">🪢 Tali</button>
+      <button id="craft-shelter" title="4 kayu + 2 tali">⛺ Shelter</button>
+      <button id="eat-btn" title="Pulih 25 lapar">🫐 Makan Berry (E)</button>
+      <button id="sleep-btn" hidden title="Tidur di shelter saat senja/malam">😴 Tidur</button>
+    </div>
+  </div>
+
+  <div id="title" class="overlay">
+    <h1>🏝️ TIDEHOLLOW</h1>
+    <p class="tagline">Terdampar di pulau asing. Bertahan 3 hari sampai kapal penyelamat datang.</p>
+    <div class="rules">
+      <p>🌲 <b>Kumpulkan</b> kayu, batu, berry &amp; serat — klik kiri pada pohon, batu, semak.</p>
+      <p>🔥 <b>Bangun</b> api unggun (3 kayu + 2 batu) — cahayanya mengusir serigala.</p>
+      <p>⛺ <b>Shelter</b> (4 kayu + 2 tali) — tidur di senja untuk pulih dan lanjut hari.</p>
+      <p>🐺 <b>Serigala</b> keluar saat malam. Klik serigala untuk menyerang. Makan berry kalau lapar.</p>
+      <p>⌨️ <b>Gerak:</b> WASD / panah &nbsp;•&nbsp; <b>Aksi:</b> klik kiri mouse &nbsp;•&nbsp; <b>Makan:</b> E</p>
+    </div>
+    <button id="start-btn">▶ MULAI BERTAHAN</button>
+    <p class="fine">Game 2D orisinal — dimainkan offline di browser, tanpa jaringan.</p>
+  </div>
+
+  <div id="over" class="overlay" hidden>
+    <h1 id="over-title"></h1>
+    <p id="over-text" class="tagline"></p>
+    <p id="over-stats"></p>
+    <button id="restart-btn">↻ MAIN LAGI</button>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
